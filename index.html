@@ -472,6 +472,31 @@
 const SUPA_URL = "https://kkpuysjkixsddrsxpdrm.supabase.co";
 const SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcHV5c2praXhzZGRyc3hwZHJtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3MjI3NDksImV4cCI6MjA5NTI5ODc0OX0.dqsIQ2nUOyX3DJsqfWW2VgYPksoF2ZmhYkgm9wSmOEM";
 
+// ── Zugang: geheimer Admin-Link (Schlüssel steht nur im Link nach dem #, nicht im Code) ──
+let ADMIN_KEY='';
+(function(){
+  try{
+    const m=location.hash.match(/[#&]k=([A-Za-z0-9_-]{20,})/);
+    if(m){ ADMIN_KEY=m[1]; try{localStorage.setItem('lp_admin_key',m[1]);}catch(e){} try{history.replaceState(null,'',location.pathname+location.search);}catch(e){} }
+    else { ADMIN_KEY=localStorage.getItem('lp_admin_key')||''; }
+  }catch(e){}
+})();
+function showNoAccess(msg){
+  const d=document.createElement('div');
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0b10;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:2rem;font-family:sans-serif';
+  d.innerHTML='<div><div style="font-size:2.4rem;margin-bottom:.6rem">🔒</div><div style="font-size:1.2rem;font-weight:800;margin-bottom:.5rem">Kein Zugriff</div><div style="opacity:.7;font-size:.95rem;max-width:22rem">'+(msg||'Bitte den persönlichen Admin-Link von Le Portier öffnen.')+'</div></div>';
+  document.body.appendChild(d);
+}
+async function adminGate(){
+  if(!ADMIN_KEY){ showNoAccess(); return false; }
+  try{
+    const r=await fetch(SUPA_URL+'/rest/v1/rpc/admin_ping',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json','x-admin-key':ADMIN_KEY},body:'{}'});
+    const ok=r.ok && (await r.json())===true;
+    if(!ok){ try{localStorage.removeItem('lp_admin_key');}catch(e){} showNoAccess('Dieser Link ist nicht (mehr) gültig. Bitte den aktuellen Admin-Link verwenden.'); return false; }
+    return true;
+  }catch(e){ showNoAccess('Keine Verbindung. Bitte Seite neu laden.'); return false; }
+}
+
 const pad = n => String(n).padStart(2,'0');
 let allData = [];
 let editingId = null;
@@ -492,7 +517,7 @@ function toast(msg,type='ok'){
 }
 
 async function supaFetch(path,method='GET',body=null){
-  const opts={method,headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json','Prefer':'return=representation'}};
+  const opts={method,headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'x-admin-key':ADMIN_KEY,'Content-Type':'application/json','Prefer':'return=representation'}};
   if(body) opts.body=JSON.stringify(body);
   const res=await fetch(SUPA_URL+path,opts);
   if(!res.ok) throw new Error(await res.text());
@@ -1949,10 +1974,13 @@ async function toggleConfirm(schichtId, maId, isCurrentlyConfirmed) {
 }
 // ── END ARBEITSPLAN ─────────────────────────────────────────────
 
-initReportControls();
-checkKorrBadge();
-setInterval(loadAll,30000);
-loadAll();
+adminGate().then(function(ok){
+  if(!ok) return;
+  initReportControls();
+  checkKorrBadge();
+  setInterval(loadAll,30000);
+  loadAll();
+});
 </script>
 </body>
 </html>
