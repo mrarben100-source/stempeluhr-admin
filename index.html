@@ -274,9 +274,9 @@
       <table>
         <thead><tr>
           <th>Name</th><th>Geburtsdatum</th><th>Nationalität</th><th>Ausweis</th>
-          <th>Adresse</th><th>AHV-Nr.</th><th>KK</th><th>Kinder</th><th>Kirche</th><th>Zivilstand</th><th>Stundenzettel</th><th>PIN</th><th></th>
+          <th>Adresse</th><th>AHV-Nr.</th><th>KK</th><th>IBAN</th><th>E-Mail</th><th>Kinder</th><th>Kirche</th><th>Zivilstand</th><th>Stundenzettel</th><th>PIN</th><th></th>
         </tr></thead>
-        <tbody id="maTableBody"><tr><td colspan="13" class="no-data">Lädt...</td></tr></tbody>
+        <tbody id="maTableBody"><tr><td colspan="15" class="no-data">Lädt...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -431,6 +431,10 @@
     </div>
     <div class="modal-field"><label>AHV-Nummer</label><input type="text" id="maAhv"></div>
     <div class="modal-field"><label>Krankenkasse</label><input type="text" id="maKk"></div>
+    <div class="modal-field"><label>IBAN <span style="font-size:.72rem;color:var(--muted);font-weight:600;">(leer lassen = Mitarbeiter wird beim Login erneut gefragt)</span></label>
+      <input type="text" id="maIban" placeholder="CH93 0076 2011 6238 5295 7" autocomplete="off" spellcheck="false" maxlength="42" oninput="fmtIban(this)"></div>
+    <div class="modal-field"><label>E-Mail</label>
+      <input type="text" id="maEmail" placeholder="name@beispiel.ch" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;">
       <div class="modal-field"><label>Kinder (Anzahl)</label><input type="text" id="maKinder"></div>
       <div class="modal-field"><label>Kirchensteuer</label>
@@ -1307,7 +1311,7 @@ function renderMAList() {
 
   const tb = document.getElementById('maTableBody');
   if (!recs.length) {
-    tb.innerHTML = '<tr><td colspan="13" class="no-data">Keine Mitarbeiter gefunden</td></tr>';
+    tb.innerHTML = '<tr><td colspan="15" class="no-data">Keine Mitarbeiter gefunden</td></tr>';
     return;
   }
   const { name: prevMonthName } = getPrevMonthStrAdmin();
@@ -1336,6 +1340,8 @@ function renderMAList() {
     <td style="font-size:.78rem">${[m.strasse, m.plz, m.ort].filter(Boolean).join(', ')||'—'}</td>
     <td style="font-size:.78rem">${m.ahv_nr||'—'}</td>
     <td style="font-size:.78rem">${m.krankenkasse||'—'}</td>
+    <td style="font-size:.78rem;white-space:nowrap;font-family:monospace">${m.iban ? escHtml(fmtIbanStr(m.iban)) : '<span style="color:var(--red);font-weight:700;font-family:var(--font)">fehlt</span>'}</td>
+    <td style="font-size:.78rem">${m.email ? escHtml(m.email) : '<span style="color:var(--red);font-weight:700">fehlt</span>'}</td>
     <td style="text-align:center">${m.kinder_anzahl??0}</td>
     <td style="text-align:center">${m.kirchensteuer ? '✓' : '—'}</td>
     <td>${m.zivilstand||'—'}</td>
@@ -1364,6 +1370,8 @@ function openMAEdit(id) {
   document.getElementById('maOrt').value          = m.ort||'';
   document.getElementById('maAhv').value          = m.ahv_nr||'';
   document.getElementById('maKk').value           = m.krankenkasse||'';
+  document.getElementById('maIban').value         = m.iban ? fmtIbanStr(m.iban) : '';
+  document.getElementById('maEmail').value        = m.email||'';
   document.getElementById('maKinder').value       = m.kinder_anzahl??0;
   document.getElementById('maKirche').value       = m.kirchensteuer ? 'true' : 'false';
   document.getElementById('maQstSatz').value      = m.quellensteuer_satz != null ? m.quellensteuer_satz : '';
@@ -1375,8 +1383,31 @@ function closeMAModal() {
   editingMAId = null;
 }
 
+// ── IBAN / E-Mail Hilfsfunktionen (gleiche Regeln wie in der Stempel-App) ──
+function escHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function normIban(v) { return (v||'').replace(/\s+/g,'').toUpperCase(); }
+function fmtIbanStr(v) { return normIban(v).replace(/[^A-Z0-9]/g,'').slice(0,34).replace(/(.{4})/g,'$1 ').trim(); }
+function fmtIban(el) { el.value = fmtIbanStr(el.value); }
+function validIban(raw) {
+  const v = normIban(raw);
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(v)) return false;
+  if ((v.startsWith('CH') || v.startsWith('LI')) && v.length !== 21) return false;
+  const r = v.slice(4) + v.slice(0,4);
+  let rem = 0;
+  for (const ch of r) {
+    const d = (ch >= 'A' && ch <= 'Z') ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const c of d) rem = (rem * 10 + Number(c)) % 97;
+  }
+  return rem === 1;
+}
+function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((v||'').trim()); }
+
 async function saveMA() {
   if (!editingMAId) return;
+  const ibanRaw  = document.getElementById('maIban').value;
+  const emailRaw = document.getElementById('maEmail').value.trim();
+  if (normIban(ibanRaw) && !validIban(ibanRaw)) { toast('IBAN ungültig (Prüfziffer oder Länge stimmt nicht)','warn'); return; }
+  if (emailRaw && !validEmail(emailRaw)) { toast('E-Mail-Adresse ungültig','warn'); return; }
   const updated = {
     vorname:           document.getElementById('maVorname').value.trim(),
     nachname:          document.getElementById('maNachname').value.trim(),
@@ -1389,6 +1420,8 @@ async function saveMA() {
     ort:               document.getElementById('maOrt').value.trim(),
     ahv_nr:            document.getElementById('maAhv').value.trim(),
     krankenkasse:      document.getElementById('maKk').value.trim(),
+    iban:              normIban(ibanRaw) || null,
+    email:             emailRaw || null,
     kinder_anzahl:     parseInt(document.getElementById('maKinder').value)||0,
     kirchensteuer:     document.getElementById('maKirche').value === 'true',
     quellensteuer_satz: parseFloat(document.getElementById('maQstSatz').value)||null,
@@ -1413,13 +1446,14 @@ async function delMA(id) {
 function exportMAExcel() {
   if (!maData.length) { toast('Keine Mitarbeiterdaten','warn'); return; }
   const headers = ['Vorname','Nachname','Geburtsdatum','Zivilstand','Nationalität','Ausweis',
-    'Strasse','PLZ','Ort','AHV-Nummer','Krankenkasse','Kinder Anzahl','Kirchensteuer'];
+    'Strasse','PLZ','Ort','AHV-Nummer','Krankenkasse','IBAN','E-Mail','Kinder Anzahl','Kirchensteuer'];
   const rows = maData.map(m => [
     m.vorname||'', m.nachname||'',
     m.geburtsdatum ? fmtDate(m.geburtsdatum) : '',
     m.zivilstand||'', m.nationalitaet||'', m.auslaenderausweis||'',
     m.strasse||'', m.plz||'', m.ort||'',
     m.ahv_nr||'', m.krankenkasse||'',
+    m.iban ? fmtIbanStr(m.iban) : '', m.email||'',
     m.kinder_anzahl??0,
     m.kirchensteuer ? 'Ja' : 'Nein'
   ]);
