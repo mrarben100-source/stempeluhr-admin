@@ -476,22 +476,16 @@ const SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsI
 let ADMIN_KEY='';
 (function(){
   try{
-    const m=(location.hash+'&'+location.search).match(/[#&?]k=([A-Za-z0-9_-]{20,})/);
-    if(m){ ADMIN_KEY=m[1]; try{localStorage.setItem('lp_admin_key',m[1]);}catch(e){} try{history.replaceState(null,'',location.pathname);}catch(e){} }
+    const m=location.hash.match(/[#&]k=([A-Za-z0-9_-]{20,})/);
+    if(m){ ADMIN_KEY=m[1]; try{localStorage.setItem('lp_admin_key',m[1]);}catch(e){} try{history.replaceState(null,'',location.pathname+location.search);}catch(e){} }
     else { ADMIN_KEY=localStorage.getItem('lp_admin_key')||''; }
   }catch(e){}
 })();
 function showNoAccess(msg){
   const d=document.createElement('div');
   d.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0b10;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:2rem;font-family:sans-serif';
-  d.innerHTML='<div><div style="font-size:2.4rem;margin-bottom:.6rem">🔒</div><div style="font-size:1.2rem;font-weight:800;margin-bottom:.5rem">Kein Zugriff</div><div style="opacity:.7;font-size:.95rem;max-width:22rem">'+(msg||'Bitte den persönlichen Admin-Link von Le Portier öffnen.')+'</div><div style="margin-top:1.4rem;max-width:22rem"><div style="opacity:.6;font-size:.8rem;margin-bottom:.4rem">Oder Zugangsschlüssel hier einfügen:</div><input id="akIn" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Zugangsschlüssel" style="width:100%;padding:.8rem;border-radius:10px;border:1px solid #444;background:#15151c;color:#fff;font-size:1rem;box-sizing:border-box"><button id="akBtn" style="width:100%;margin-top:.6rem;padding:.8rem;border:0;border-radius:10px;background:#8b1a2b;color:#fff;font-weight:800;font-size:1rem">Freischalten</button></div></div>';
+  d.innerHTML='<div><div style="font-size:2.4rem;margin-bottom:.6rem">🔒</div><div style="font-size:1.2rem;font-weight:800;margin-bottom:.5rem">Kein Zugriff</div><div style="opacity:.7;font-size:.95rem;max-width:22rem">'+(msg||'Bitte den persönlichen Admin-Link von Le Portier öffnen.')+'</div></div>';
   document.body.appendChild(d);
-  d.querySelector('#akBtn').onclick=function(){
-    const v=(d.querySelector('#akIn').value||'').trim().replace(/^.*k=/,'');
-    if(!/^[A-Za-z0-9_-]{20,}$/.test(v)){ d.querySelector('#akIn').style.borderColor='#e33'; return; }
-    try{localStorage.setItem('lp_admin_key',v);}catch(e){}
-    location.href=location.pathname+'#k='+v; location.reload();
-  };
 }
 async function adminGate(){
   if(!ADMIN_KEY){ showNoAccess(); return false; }
